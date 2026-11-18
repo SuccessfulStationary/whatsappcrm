@@ -1,0 +1,50 @@
+using System.Text;
+using Microsoft.AspNetCore.Mvc;
+using WhatsappCRM.Infrastructure.WhatsApp.Webhooks;
+
+namespace WhatsappCRM.Api.Controllers;
+
+[ApiController]
+[Route("webhooks/whatsapp")]
+public sealed class WhatsAppWebhookController(
+    IWhatsAppWebhookVerifier webhookVerifier,
+    IWhatsAppWebhookQueue webhookQueue,
+    ILogger<WhatsAppWebhookController> logger) : ControllerBase
+{
+    [HttpGet]
+    public IActionResult VerifyHandshake(
+        [FromQuery(Name = "hub.mode")] string? mode,
+        [FromQuery(Name = "hub.verify_token")] string? verifyToken,
+        [FromQuery(Name = "hub.challenge")] string? challenge)
+    {
+        if (webhookVerifier.TryVerifyHandshake(mode, verifyToken, out var tenantId))
+        {
+            using var scope = logger.BeginScope(new Dictionary<string, object?>
+            {
+                ["TenantId"] = tenantId
+            });
+
+            logger.LogInformation("Verified WhatsApp webhook handshake.");
+            return Content(challenge ?? string.Empty, "text/plain", Encoding.UTF8);
+        }
+
+        logger.LogWarning("Rejected WhatsApp webhook handshake for mode {WebhookMode}.", mode);
+        return Forbid();
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> ReceiveWebhook(
+        [FromBody] WhatsAppWebhookPayload payload,
+        CancellationToken cancellationToken)
+    {
+        await webhookQueue.QueueAsync(
+            new QueuedWhatsAppWebhook(payload, DateTimeOffset.UtcNow),
+            cancellationToken);
+
+        logger.LogInformation(
+            "Queued WhatsApp webhook payload with {EntryCount} entries.",
+            payload.Entry.Count);
+
+        return Ok();
+    }
+}

@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WhatsappCRM.Api/WhatsappCRM.Api.csproj" />
+    <Project Path="src/WhatsappCRM.Infrastructure/WhatsappCRM.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Broadcasting/">
+    <Project Path="src/Modules/Broadcasting/WhatsappCRM.Modules.Broadcasting/WhatsappCRM.Modules.Broadcasting.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Tenants/">
+    <Project Path="src/Modules/Tenants/WhatsappCRM.Modules.Tenants/WhatsappCRM.Modules.Tenants.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/WhatsappCRM.SharedKernel/WhatsappCRM.SharedKernel.csproj" />
+  </Folder>
+</Solution>

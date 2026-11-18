@@ -1,0 +1,31 @@
+using WhatsappCRM.Modules.Broadcasting.Contacts;
+using WhatsappCRM.SharedKernel.Tenancy;
+
+namespace WhatsappCRM.Modules.Broadcasting.Campaigns;
+
+public sealed class CampaignRecipient : ITenantScoped
+{
+    public Guid Id { get; set; }
+
+    public Guid TenantId { get; set; }
+
+    public Guid CampaignId { get; set; }
+
+    public Campaign Campaign { get; set; } = null!;
+
+    public Guid ContactId { get; set; }
+
+    public Contact Contact { get; set; } = null!;
+
+    public string? MetaMessageId { get; set; }
+
+    public CampaignRecipientStatus Status { get; set; } = CampaignRecipientStatus.Pending;
+
+    public DateTimeOffset? SentAt { get; set; }
+
+    public DateTimeOffset? DeliveredAt { get; set; }
+
+    public DateTimeOffset? ReadAt { get; set; }
+
+    public DateTimeOffset? FailedAt { get; set; }
+}
