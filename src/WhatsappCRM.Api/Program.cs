@@ -17,6 +17,15 @@ var builder = WebApplication.CreateBuilder(args);
 AddTenantSecretConfiguration(builder);
 
 builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new Microsoft.OpenApi.OpenApiInfo
+    {
+        Title = "WhatsappCRM API",
+        Version = "v1"
+    });
+});
 builder.Services.AddSignalR();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<HttpTenantContext>();
@@ -37,6 +46,12 @@ builder.Services.AddDbContext<WhatsappCrmDbContext>(options =>
 builder.Services.AddWhatsappCrmHangfire(databaseProvider, connectionString);
 
 var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v1/swagger.json", "WhatsappCRM API v1"));
+}
 
 app.MapGet("/", () => Results.Ok(new
 {
