@@ -29,7 +29,10 @@ public sealed class WhatsAppWebhookController(
         }
 
         logger.LogWarning("Rejected WhatsApp webhook handshake for mode {WebhookMode}.", mode);
-        return Forbid();
+        // This public webhook handshake isn't authenticated by an ASP.NET auth scheme.
+        // Forbid() requires a configured forbid scheme and otherwise throws while executing
+        // the result, which turns an invalid verify token into HTTP 500.
+        return StatusCode(StatusCodes.Status403Forbidden);
     }
 
     [HttpPost]
