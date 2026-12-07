@@ -5,7 +5,8 @@ using Microsoft.Extensions.Options;
 namespace WhatsappCRM.Infrastructure.WhatsApp.Webhooks;
 
 public sealed class WhatsAppWebhookVerifier(
-    IOptionsMonitor<WhatsAppOptions> options) : IWhatsAppWebhookVerifier
+    IOptionsMonitor<WhatsAppOptions> options,
+    ILogger<WhatsAppWebhookVerifier> logger) : IWhatsAppWebhookVerifier
 {
     public bool TryVerifyHandshake(string? mode, string? verifyToken, out Guid tenantId)
     {
@@ -17,7 +18,8 @@ public sealed class WhatsAppWebhookVerifier(
             return false;
         }
 
-        foreach (var configuredTenant in options.CurrentValue.Tenants)
+        var configuredTenants = options.CurrentValue.Tenants;
+        foreach (var configuredTenant in configuredTenants)
         {
             var configuredVerifyToken = configuredTenant.Value.WebhookVerifyToken;
             if (!string.IsNullOrWhiteSpace(configuredVerifyToken) &&
@@ -27,6 +29,20 @@ public sealed class WhatsAppWebhookVerifier(
                 return true;
             }
         }
+
+        var configuredTokenLengths = configuredTenants.Values
+            .Select(tenant => tenant.WebhookVerifyToken)
+            .Where(token => !string.IsNullOrWhiteSpace(token))
+            .Select(token => token.Trim().Length)
+            .OrderBy(length => length)
+            .ToArray();
+
+        logger.LogWarning(
+            "WhatsApp webhook token did not match. Loaded tenant configurations: {TenantCount}; configured verify tokens: {TokenCount}; configured token lengths: {TokenLengths}; supplied token length: {SuppliedTokenLength}.",
+            configuredTenants.Count,
+            configuredTokenLengths.Length,
+            configuredTokenLengths,
+            verifyToken?.Trim().Length ?? 0);
 
         return false;
     }
