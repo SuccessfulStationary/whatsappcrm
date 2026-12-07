@@ -25,7 +25,17 @@ public sealed class WhatsAppTenantConfigResolver(
         }
 
         var currentOptions = options.CurrentValue;
-        if (!currentOptions.Tenants.TryGetValue(tenantId, out var tenantOptions))
+        WhatsAppTenantOptions? tenantOptions = null;
+        foreach (var configuredTenant in currentOptions.Tenants)
+        {
+            if (Guid.TryParse(configuredTenant.Key, out var configuredTenantId) && configuredTenantId == tenantId)
+            {
+                tenantOptions = configuredTenant.Value;
+                break;
+            }
+        }
+
+        if (tenantOptions is null)
         {
             throw BuildValidationException(
                 $"WhatsApp configuration is missing for tenant '{tenantId}'. Expected section '{WhatsAppOptions.SectionName}:Tenants:{tenantId}'.");

@@ -22,11 +22,16 @@ public sealed class WhatsAppWebhookVerifier(
         var configuredTenants = options.CurrentValue.Tenants;
         foreach (var configuredTenant in configuredTenants)
         {
+            if (!Guid.TryParse(configuredTenant.Key, out var configuredTenantId))
+            {
+                continue;
+            }
+
             var configuredVerifyToken = configuredTenant.Value.WebhookVerifyToken;
             if (!string.IsNullOrWhiteSpace(configuredVerifyToken) &&
                 TokensMatch(configuredVerifyToken, verifyToken))
             {
-                tenantId = configuredTenant.Key;
+                tenantId = configuredTenantId;
                 return true;
             }
         }
