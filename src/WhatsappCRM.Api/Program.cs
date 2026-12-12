@@ -84,6 +84,19 @@ builder.Services.AddSwaggerGen(options =>
         Title = "WhatsappCRM API",
         Version = "v1"
     });
+    options.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.OpenApiSecurityScheme
+    {
+        Description = "Enter a JWT access token from POST /api/auth/login.",
+        Name = "Authorization",
+        In = Microsoft.OpenApi.ParameterLocation.Header,
+        Type = Microsoft.OpenApi.SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT"
+    });
+    options.AddSecurityRequirement(document => new Microsoft.OpenApi.OpenApiSecurityRequirement
+    {
+        [new Microsoft.OpenApi.OpenApiSecuritySchemeReference("Bearer", document)] = []
+    });
 });
 builder.Services.AddSignalR();
 builder.Services.AddHttpContextAccessor();
@@ -115,10 +128,11 @@ await using (var migrationScope = app.Services.CreateAsyncScope())
 await AuthUserSeeder.SeedBootstrapUserAsync(app.Services, app.Configuration, app.Logger);
 
 app.UseCors("Spa");
-app.UseAuthentication();
-app.UseAuthorization();
+// Serve documentation before the fallback JWT policy. API endpoints remain protected below.
 app.UseSwagger();
 app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v1/swagger.json", "WhatsappCRM API v1"));
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapGet("/", () => Results.Ok(new
 {
