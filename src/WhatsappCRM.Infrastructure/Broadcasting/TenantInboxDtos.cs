@@ -20,7 +20,8 @@ public sealed record TenantInboxMessage(
     string FromPhone,
     string Type,
     string? TextBody,
-    DateTimeOffset ReceivedAt);
+    DateTimeOffset ReceivedAt,
+    string Direction);
 
 public sealed record InboxReplyResult(
     Guid TenantId,

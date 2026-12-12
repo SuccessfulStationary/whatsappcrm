@@ -1,6 +1,7 @@
 using Azure.Extensions.AspNetCore.Configuration.Secrets;
 using Azure.Identity;
 using Hangfire;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using WhatsappCRM.Api.Admin;
 using WhatsappCRM.Api.Hubs;
@@ -51,6 +52,12 @@ builder.Services.AddDbContext<WhatsappCrmDbContext>(options =>
 builder.Services.AddWhatsappCrmHangfire(databaseProvider, connectionString);
 
 var app = builder.Build();
+
+await using (var migrationScope = app.Services.CreateAsyncScope())
+{
+    var dbContext = migrationScope.ServiceProvider.GetRequiredService<WhatsappCrmDbContext>();
+    await dbContext.Database.MigrateAsync("20261212093024_AddOutboundInboxMessages");
+}
 
 app.UseCors("Spa");
 app.UseSwagger();

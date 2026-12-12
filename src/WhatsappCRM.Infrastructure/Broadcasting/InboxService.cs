@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using WhatsappCRM.Infrastructure.Persistence;
 using WhatsappCRM.Infrastructure.WhatsApp;
 using WhatsappCRM.Modules.Broadcasting.Contacts;
+using WhatsappCRM.Modules.Broadcasting.InboundMessages;
 using WhatsappCRM.SharedKernel.Tenancy;
 
 namespace WhatsappCRM.Infrastructure.Broadcasting;
@@ -34,7 +35,7 @@ public sealed class InboxService(
             .ConfigureAwait(false);
 
         var contactIds = contacts.Select(contact => contact.Id).ToHashSet();
-        var messages = contactIds.Count == 0
+        var inboundMessages = contactIds.Count == 0
             ? []
             : await dbContext.InboundMessages
                 .AsNoTracking()
@@ -43,9 +44,39 @@ public sealed class InboxService(
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
 
-        var messagesByContact = messages
+        var outboundMessages = contactIds.Count == 0
+            ? []
+            : await dbContext.OutboundInboxMessages
+                .AsNoTracking()
+                .Where(message => contactIds.Contains(message.ContactId) && message.SentAt >= windowStartsAt)
+                .OrderBy(message => message.SentAt)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+        var phoneByContactId = contacts.ToDictionary(contact => contact.Id, contact => contact.Phone);
+        var messagesByContact = inboundMessages
+            .Select(message => (message.ContactId, InboxMessage: new TenantInboxMessage(
+                message.Id,
+                message.MetaMessageId,
+                message.FromPhone,
+                message.Type,
+                message.TextBody,
+                message.ReceivedAt,
+                "inbound")))
+            .Concat(outboundMessages.Select(message => (message.ContactId, InboxMessage: new TenantInboxMessage(
+                message.Id,
+                message.MetaMessageId ?? string.Empty,
+                phoneByContactId[message.ContactId],
+                "text",
+                message.TextBody,
+                message.SentAt,
+                "outbound"))))
             .GroupBy(message => message.ContactId)
-            .ToDictionary(group => group.Key, group => group.ToList());
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(message => message.InboxMessage)
+                    .OrderBy(message => message.ReceivedAt)
+                    .ToList());
 
         var groupedContacts = contacts
             .Select(contact =>
@@ -60,15 +91,7 @@ public sealed class InboxService(
                     contact.Phone,
                     lastInboundAt,
                     lastInboundAt.Add(CustomerServiceWindow),
-                    contactMessages
-                        .Select(message => new TenantInboxMessage(
-                            message.Id,
-                            message.MetaMessageId,
-                            message.FromPhone,
-                            message.Type,
-                            message.TextBody,
-                            message.ReceivedAt))
-                        .ToList());
+                    contactMessages);
             })
             .ToList();
 
@@ -133,6 +156,21 @@ public sealed class InboxService(
         var result = await whatsAppSenderService
             .SendTextMessageAsync(tenantId, contact.Phone, message.Trim(), cancellationToken)
             .ConfigureAwait(false);
+
+        if (result.Succeeded)
+        {
+            dbContext.OutboundInboxMessages.Add(new OutboundInboxMessage
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                ContactId = contactId,
+                MetaMessageId = result.MessageId,
+                TextBody = message.Trim(),
+                SentAt = DateTimeOffset.UtcNow
+            });
+
+            await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         return new InboxReplyResult(
             tenantId,

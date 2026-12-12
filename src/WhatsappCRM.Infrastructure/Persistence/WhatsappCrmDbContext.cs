@@ -33,6 +33,8 @@ public sealed class WhatsappCrmDbContext : DbContext
 
     public DbSet<InboundMessage> InboundMessages => Set<InboundMessage>();
 
+    public DbSet<OutboundInboxMessage> OutboundInboxMessages => Set<OutboundInboxMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfiguration(new TenantConfiguration());
@@ -41,12 +43,14 @@ public sealed class WhatsappCrmDbContext : DbContext
         modelBuilder.ApplyConfiguration(new CampaignConfiguration());
         modelBuilder.ApplyConfiguration(new CampaignRecipientConfiguration());
         modelBuilder.ApplyConfiguration(new InboundMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new OutboundInboxMessageConfiguration());
 
         modelBuilder.Entity<Contact>().HasQueryFilter(contact => contact.TenantId == CurrentTenantId);
         modelBuilder.Entity<MessageTemplate>().HasQueryFilter(template => template.TenantId == CurrentTenantId);
         modelBuilder.Entity<Campaign>().HasQueryFilter(campaign => campaign.TenantId == CurrentTenantId);
         modelBuilder.Entity<CampaignRecipient>().HasQueryFilter(recipient => recipient.TenantId == CurrentTenantId);
         modelBuilder.Entity<InboundMessage>().HasQueryFilter(message => message.TenantId == CurrentTenantId);
+        modelBuilder.Entity<OutboundInboxMessage>().HasQueryFilter(message => message.TenantId == CurrentTenantId);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
