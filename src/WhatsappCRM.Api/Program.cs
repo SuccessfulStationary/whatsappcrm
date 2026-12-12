@@ -17,6 +17,11 @@ var builder = WebApplication.CreateBuilder(args);
 AddTenantSecretConfiguration(builder);
 
 builder.Services.AddControllers();
+var corsAllowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(options => options.AddPolicy("Spa", policy => policy
+    .WithOrigins(corsAllowedOrigins)
+    .WithMethods("GET", "POST")
+    .WithHeaders("Content-Type", "X-Tenant-Id")));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -47,6 +52,7 @@ builder.Services.AddWhatsappCrmHangfire(databaseProvider, connectionString);
 
 var app = builder.Build();
 
+app.UseCors("Spa");
 app.UseSwagger();
 app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v1/swagger.json", "WhatsappCRM API v1"));
 
