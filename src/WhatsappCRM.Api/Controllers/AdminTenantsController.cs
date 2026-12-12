@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using WhatsappCRM.Api.Admin;
+using WhatsappCRM.Infrastructure.Persistence;
 
 namespace WhatsappCRM.Api.Controllers;
 
@@ -7,8 +9,28 @@ namespace WhatsappCRM.Api.Controllers;
 [Route("api/admin/tenants")]
 public sealed class AdminTenantsController(
     IAdminTenantOnboardingService onboardingService,
+    WhatsappCrmDbContext dbContext,
     ILogger<AdminTenantsController> logger) : ControllerBase
 {
+    [HttpGet]
+    public async Task<IActionResult> ListTenants(CancellationToken cancellationToken)
+    {
+        var tenants = await dbContext.Tenants
+            .AsNoTracking()
+            .OrderBy(tenant => tenant.PhoneNumberId)
+            .Select(tenant => new AdminTenantListItem(
+                tenant.Id,
+                tenant.WabaId,
+                tenant.PhoneNumberId,
+                tenant.MessagingTier.ToString(),
+                tenant.PhoneNumberQualityRating.ToString(),
+                tenant.PhoneNumberStatusLastSyncedAt))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return Ok(tenants);
+    }
+
     [HttpPost]
     public async Task<IActionResult> CreateTenant(
         [FromBody] CreateAdminTenantRequest request,
@@ -44,3 +66,11 @@ public sealed class AdminTenantsController(
         }
     }
 }
+
+public sealed record AdminTenantListItem(
+    Guid TenantId,
+    string WabaId,
+    string PhoneNumberId,
+    string MessagingTier,
+    string PhoneNumberQualityRating,
+    DateTimeOffset? PhoneNumberStatusLastSyncedAt);
