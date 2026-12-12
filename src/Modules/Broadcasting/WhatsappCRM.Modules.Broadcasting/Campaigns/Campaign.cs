@@ -19,6 +19,16 @@ public sealed class Campaign : ITenantScoped
 
     public string? SegmentFilterJson { get; set; }
 
+    public string TemplateComponentsJson { get; set; } = "[]";
+
+    public string MetaTemplateIdSnapshot { get; set; } = string.Empty;
+
+    public string TemplateNameSnapshot { get; set; } = string.Empty;
+
+    public string TemplateLanguageSnapshot { get; set; } = string.Empty;
+
+    public string TemplateDefinitionSnapshotJson { get; set; } = "[]";
+
     public DateTimeOffset? StartedAt { get; set; }
 
     public DateTimeOffset? CompletedAt { get; set; }

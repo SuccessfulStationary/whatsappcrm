@@ -30,6 +30,10 @@ internal sealed class MessageTemplateConfiguration : IEntityTypeConfiguration<Me
         builder.Property(template => template.VariableSchemaJson)
             .IsRequired();
 
+        builder.Property(template => template.MetaTemplateId).HasMaxLength(128).IsRequired();
+        builder.Property(template => template.ApprovalStatus).HasMaxLength(32).IsRequired();
+        builder.Property(template => template.ComponentsJson).IsRequired();
+
         builder.HasIndex(template => new
             {
                 template.TenantId,

@@ -21,7 +21,7 @@ builder.Services.AddControllers();
 var corsAllowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddPolicy("Spa", policy => policy
     .WithOrigins(corsAllowedOrigins)
-    .WithMethods("GET", "POST")
+    .WithMethods("GET", "POST", "PUT")
     .WithHeaders("Content-Type", "X-Tenant-Id")));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -56,7 +56,7 @@ var app = builder.Build();
 await using (var migrationScope = app.Services.CreateAsyncScope())
 {
     var dbContext = migrationScope.ServiceProvider.GetRequiredService<WhatsappCrmDbContext>();
-    await dbContext.Database.MigrateAsync("20261212093024_AddOutboundInboxMessages");
+    await dbContext.Database.MigrateAsync("20261212101925_AddCampaignTemplateAndAutoReply");
 }
 
 app.UseCors("Spa");

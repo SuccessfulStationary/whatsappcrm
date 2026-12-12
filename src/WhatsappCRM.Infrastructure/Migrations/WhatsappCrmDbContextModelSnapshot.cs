@@ -41,6 +41,11 @@ namespace WhatsappCRM.Infrastructure.Migrations
                     b.Property<Guid>("MessageTemplateId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("MetaTemplateIdSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<DateTimeOffset?>("ScheduledTime")
                         .HasColumnType("datetimeoffset");
 
@@ -60,6 +65,24 @@ namespace WhatsappCRM.Infrastructure.Migrations
 
                     b.Property<int>("TargetRecipientCount")
                         .HasColumnType("int");
+
+                    b.Property<string>("TemplateComponentsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TemplateDefinitionSnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TemplateLanguageSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("TemplateNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -264,15 +287,29 @@ namespace WhatsappCRM.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ApprovalStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<string>("ComponentsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("LanguageCode")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("MetaTemplateId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("MetaTemplateName")
                         .IsRequired()
@@ -292,6 +329,34 @@ namespace WhatsappCRM.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("MessageTemplates", "broadcasting");
+                });
+
+            modelBuilder.Entity("WhatsappCRM.Modules.Broadcasting.Templates.TenantAutoReplySettings", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("QuoteKeyword")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("QuoteReplyText")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("WelcomeReplyText")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("TenantAutoReplySettings", "broadcasting");
                 });
 
             modelBuilder.Entity("WhatsappCRM.Modules.Tenants.Tenant", b =>
@@ -440,6 +505,15 @@ namespace WhatsappCRM.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("WhatsappCRM.Modules.Broadcasting.Templates.MessageTemplate", b =>
+                {
+                    b.HasOne("WhatsappCRM.Modules.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WhatsappCRM.Modules.Broadcasting.Templates.TenantAutoReplySettings", b =>
                 {
                     b.HasOne("WhatsappCRM.Modules.Tenants.Tenant", null)
                         .WithMany()

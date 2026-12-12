@@ -20,6 +20,8 @@ public static class BroadcastCampaignServiceCollectionExtensions
         services.AddScoped<IContactMessagingEligibilityService, ContactMessagingEligibilityService>();
         services.AddScoped<IInboxService, InboxService>();
         services.AddScoped<ICampaignStatusQueryService, CampaignStatusQueryService>();
+        services.AddScoped<TenantMessageTemplateService>();
+        services.AddScoped<TenantAutoReplyService>();
         services.AddSingleton<IBroadcastCampaignJobScheduler, HangfireBroadcastCampaignJobScheduler>();
         services.TryAddSingleton<ICampaignStatusNotifier, NoopCampaignStatusNotifier>();
 

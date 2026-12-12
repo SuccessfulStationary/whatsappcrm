@@ -2,6 +2,10 @@ namespace WhatsappCRM.Infrastructure.WhatsApp;
 
 public interface IWhatsAppApiClient
 {
+    Task<IReadOnlyCollection<WhatsAppMessageTemplate>> GetMessageTemplatesAsync(
+        WhatsAppTenantConfig tenantConfig,
+        CancellationToken cancellationToken = default);
+
     Uri? BaseAddress { get; }
 
     Task<HttpResponseMessage> SendMessageAsync<TPayload>(

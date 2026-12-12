@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -17,6 +18,7 @@ public sealed class BroadcastCampaignService(
     IOptionsMonitor<BroadcastCampaignOptions> options,
     ILogger<BroadcastCampaignService> logger) : IBroadcastCampaignService
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     public async Task RunCampaignAsync(Guid campaignId)
     {
         if (campaignId == Guid.Empty)
@@ -278,9 +280,9 @@ public sealed class BroadcastCampaignService(
             var result = await whatsAppSenderService.SendTemplateMessageAsync(
                     campaign.TenantId,
                     recipient.Contact.Phone,
-                    campaign.MessageTemplate.MetaTemplateName,
-                    campaign.MessageTemplate.LanguageCode,
-                    [])
+                    campaign.TemplateNameSnapshot,
+                    campaign.TemplateLanguageSnapshot,
+                    JsonSerializer.Deserialize<List<TemplateComponent>>(campaign.TemplateComponentsJson, JsonOptions) ?? [])
                 .ConfigureAwait(false);
 
             if (result.Succeeded && !string.IsNullOrWhiteSpace(result.MessageId))

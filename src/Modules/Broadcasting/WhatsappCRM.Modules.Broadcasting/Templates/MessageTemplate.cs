@@ -15,4 +15,10 @@ public sealed class MessageTemplate : ITenantScoped
     public MessageTemplateCategory Category { get; set; } = MessageTemplateCategory.Utility;
 
     public string VariableSchemaJson { get; set; } = "{}";
+
+    public string MetaTemplateId { get; set; } = string.Empty;
+
+    public string ApprovalStatus { get; set; } = "UNKNOWN";
+
+    public string ComponentsJson { get; set; } = "[]";
 }

@@ -16,6 +16,50 @@ public sealed class WhatsAppApiClient(
 
     public Uri? BaseAddress => httpClient.BaseAddress;
 
+    public async Task<IReadOnlyCollection<WhatsAppMessageTemplate>> GetMessageTemplatesAsync(
+        WhatsAppTenantConfig tenantConfig,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tenantConfig);
+        var fields = Uri.EscapeDataString("id,name,status,category,language,components");
+        using var response = await SendAuthorizedAsync(
+                HttpMethod.Get,
+                tenantConfig,
+                $"{tenantConfig.WabaId}/message_templates?fields={fields}&limit=100",
+                cancellationToken)
+            .ConfigureAwait(false);
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"Meta template lookup failed ({(int)response.StatusCode}): {TryReadMetaError(responseBody)}");
+        }
+
+        using var document = JsonDocument.Parse(responseBody);
+        if (!document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var templates = new List<WhatsAppMessageTemplate>();
+        foreach (var item in data.EnumerateArray())
+        {
+            var id = ReadString(item, "id");
+            var name = ReadString(item, "name");
+            var language = ReadString(item, "language");
+            if (id is null || name is null || language is null) continue;
+            var components = item.TryGetProperty("components", out var element) ? element.Clone() : JsonDocument.Parse("[]").RootElement.Clone();
+            templates.Add(new WhatsAppMessageTemplate(
+                id,
+                name,
+                language,
+                ReadString(item, "category") ?? "UNKNOWN",
+                ReadString(item, "status") ?? "UNKNOWN",
+                components));
+        }
+
+        return templates;
+    }
+
     public Task<HttpResponseMessage> SendMessageAsync<TPayload>(
         TPayload payload,
         CancellationToken cancellationToken = default)
@@ -147,5 +191,23 @@ public sealed class WhatsAppApiClient(
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
         return request;
+    }
+
+    private static string? ReadString(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static string TryReadMetaError(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return document.RootElement.GetProperty("error").GetProperty("message").GetString() ?? "Meta rejected the request.";
+        }
+        catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return "Meta rejected the request. Check the token permissions and WABA configuration.";
+        }
     }
 }

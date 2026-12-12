@@ -23,6 +23,12 @@ internal sealed class CampaignConfiguration : IEntityTypeConfiguration<Campaign>
         builder.Property(campaign => campaign.FailureReason)
             .HasMaxLength(1024);
 
+        builder.Property(campaign => campaign.TemplateComponentsJson).IsRequired();
+        builder.Property(campaign => campaign.MetaTemplateIdSnapshot).HasMaxLength(128).IsRequired();
+        builder.Property(campaign => campaign.TemplateNameSnapshot).HasMaxLength(128).IsRequired();
+        builder.Property(campaign => campaign.TemplateLanguageSnapshot).HasMaxLength(16).IsRequired();
+        builder.Property(campaign => campaign.TemplateDefinitionSnapshotJson).IsRequired();
+
         builder.HasIndex(campaign => new
         {
             campaign.TenantId,

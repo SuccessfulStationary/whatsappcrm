@@ -16,6 +16,7 @@ public sealed class WhatsAppWebhookProcessor(
     IWritableTenantContext tenantContext,
     ICampaignStatusQueryService campaignStatusQueryService,
     ICampaignStatusNotifier campaignStatusNotifier,
+    IWhatsAppSenderService whatsAppSenderService,
     ILogger<WhatsAppWebhookProcessor> logger) : IWhatsAppWebhookProcessor
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -50,9 +51,10 @@ public sealed class WhatsAppWebhookProcessor(
 
             var statusChanges = await ProcessStatusesAsync(tenant.Id, value?.Statuses ?? [], webhook.ReceivedAt, cancellationToken)
                 .ConfigureAwait(false);
-            await ProcessInboundMessagesAsync(tenant.Id, value?.Messages ?? [], webhook.ReceivedAt, cancellationToken)
+            var autoReplyCandidates = await ProcessInboundMessagesAsync(tenant.Id, value?.Messages ?? [], webhook.ReceivedAt, cancellationToken)
                 .ConfigureAwait(false);
             await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await SendAutoRepliesAsync(tenant.Id, autoReplyCandidates, cancellationToken).ConfigureAwait(false);
             await NotifyRecipientStatusChangesAsync(statusChanges, cancellationToken).ConfigureAwait(false);
 
             dbContext.ChangeTracker.Clear();
@@ -157,12 +159,13 @@ public sealed class WhatsAppWebhookProcessor(
         }
     }
 
-    private async Task ProcessInboundMessagesAsync(
+    private async Task<IReadOnlyCollection<AutoReplyCandidate>> ProcessInboundMessagesAsync(
         Guid tenantId,
         IReadOnlyCollection<WhatsAppWebhookMessage> messages,
         DateTimeOffset webhookReceivedAt,
         CancellationToken cancellationToken)
     {
+        var autoReplies = new List<AutoReplyCandidate>();
         foreach (var inboundEvent in messages)
         {
             var metaMessageId = inboundEvent.Id?.Trim();
@@ -175,7 +178,7 @@ public sealed class WhatsAppWebhookProcessor(
             }
 
             var receivedAt = ParseMetaTimestamp(inboundEvent.Timestamp, webhookReceivedAt);
-            var contact = await GetOrCreateContactAsync(tenantId, fromPhone, receivedAt, cancellationToken)
+            var (contact, isNewConversation) = await GetOrCreateContactAsync(tenantId, fromPhone, receivedAt, cancellationToken)
                 .ConfigureAwait(false);
             var payloadJson = JsonSerializer.Serialize(inboundEvent, JsonOptions);
             var textBody = ExtractTextBody(inboundEvent);
@@ -201,6 +204,7 @@ public sealed class WhatsAppWebhookProcessor(
                     ReceivedAt = receivedAt,
                     CreatedAt = DateTimeOffset.UtcNow
                 });
+                autoReplies.Add(new AutoReplyCandidate(contact.Id, fromPhone, textBody, receivedAt, isNewConversation));
             }
             else
             {
@@ -218,9 +222,52 @@ public sealed class WhatsAppWebhookProcessor(
                 metaMessageId,
                 contact.Id);
         }
+
+        return autoReplies;
     }
 
-    private async Task<Contact> GetOrCreateContactAsync(
+    private async Task SendAutoRepliesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<AutoReplyCandidate> candidates,
+        CancellationToken cancellationToken)
+    {
+        if (candidates.Count == 0) return;
+        var settings = await dbContext.TenantAutoReplySettings.AsNoTracking()
+            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (settings is null || !settings.Enabled) return;
+
+        foreach (var candidate in candidates)
+        {
+            var isQuote = !string.IsNullOrWhiteSpace(candidate.TextBody) &&
+                string.Equals(candidate.TextBody.Trim(), settings.QuoteKeyword, StringComparison.OrdinalIgnoreCase);
+            if (!isQuote && !candidate.IsNewConversation) continue;
+            var body = isQuote ? settings.QuoteReplyText : settings.WelcomeReplyText;
+            if (string.IsNullOrWhiteSpace(body)) continue;
+            try
+            {
+                var result = await whatsAppSenderService.SendTextMessageAsync(tenantId, candidate.Phone, body, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!result.Succeeded || string.IsNullOrWhiteSpace(result.MessageId))
+                {
+                    logger.LogWarning("Automatic reply failed for inbound message {InboundAt} with Meta error {ErrorCode}.", candidate.ReceivedAt, result.ErrorCode);
+                    continue;
+                }
+
+                dbContext.OutboundInboxMessages.Add(new OutboundInboxMessage
+                {
+                    Id = Guid.NewGuid(), TenantId = tenantId, ContactId = candidate.ContactId,
+                    MetaMessageId = result.MessageId, TextBody = body, SentAt = DateTimeOffset.UtcNow
+                });
+                await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Automatic reply failed for tenant {TenantId} and contact {ContactId}.", tenantId, candidate.ContactId);
+            }
+        }
+    }
+
+    private async Task<(Contact Contact, bool IsNewConversation)> GetOrCreateContactAsync(
         Guid tenantId,
         string fromPhone,
         DateTimeOffset receivedAt,
@@ -243,15 +290,16 @@ public sealed class WhatsAppWebhookProcessor(
             };
 
             dbContext.Contacts.Add(contact);
-            return contact;
+            return (contact, true);
         }
 
+        var isNewConversation = contact.LastInboundAt is null || contact.LastInboundAt < receivedAt.AddHours(-24);
         if (contact.LastInboundAt is null || contact.LastInboundAt < receivedAt)
         {
             contact.LastInboundAt = receivedAt;
         }
 
-        return contact;
+        return (contact, isNewConversation);
     }
 
     private static bool ApplyRecipientStatus(
@@ -331,4 +379,6 @@ public sealed class WhatsAppWebhookProcessor(
         DateTimeOffset? DeliveredAt,
         DateTimeOffset? ReadAt,
         DateTimeOffset? FailedAt);
+
+    private sealed record AutoReplyCandidate(Guid ContactId, string Phone, string? TextBody, DateTimeOffset ReceivedAt, bool IsNewConversation);
 }
