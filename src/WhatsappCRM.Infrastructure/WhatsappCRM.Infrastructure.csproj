@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Shared\WhatsappCRM.SharedKernel\WhatsappCRM.SharedKernel.csproj" />
     <ProjectReference Include="..\Modules\Tenants\WhatsappCRM.Modules.Tenants\WhatsappCRM.Modules.Tenants.csproj" />
+    <ProjectReference Include="..\Modules\Authentication\WhatsappCRM.Modules.Authentication.csproj" />
     <ProjectReference Include="..\Modules\Broadcasting\WhatsappCRM.Modules.Broadcasting\WhatsappCRM.Modules.Broadcasting.csproj" />
   </ItemGroup>
 

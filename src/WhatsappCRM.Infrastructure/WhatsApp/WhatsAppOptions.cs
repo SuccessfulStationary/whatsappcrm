@@ -6,6 +6,8 @@ public sealed class WhatsAppOptions
 
     public string GraphApiBaseUrl { get; set; } = "https://graph.facebook.com";
 
+    public string MetaAppSecret { get; set; } = string.Empty;
+
     public WhatsAppKeyVaultOptions KeyVault { get; set; } = new();
 
     // ConfigurationBinder supports string and enum dictionary keys, not Guid keys.

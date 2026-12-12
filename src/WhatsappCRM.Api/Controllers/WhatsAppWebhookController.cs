@@ -1,10 +1,13 @@
 using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WhatsappCRM.Infrastructure.WhatsApp.Webhooks;
 
 namespace WhatsappCRM.Api.Controllers;
 
 [ApiController]
+[AllowAnonymous]
 [Route("webhooks/whatsapp")]
 public sealed class WhatsAppWebhookController(
     IWhatsAppWebhookVerifier webhookVerifier,
@@ -36,10 +39,24 @@ public sealed class WhatsAppWebhookController(
     }
 
     [HttpPost]
-    public async Task<IActionResult> ReceiveWebhook(
-        [FromBody] WhatsAppWebhookPayload payload,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> ReceiveWebhook(CancellationToken cancellationToken)
     {
+        await using var bodyBuffer = new MemoryStream();
+        await Request.Body.CopyToAsync(bodyBuffer, cancellationToken);
+        var body = bodyBuffer.ToArray();
+
+        if (!webhookVerifier.TryVerifySignature(Request.Headers["X-Hub-Signature-256"], body))
+        {
+            logger.LogWarning("Rejected WhatsApp webhook with an invalid or unconfigured Meta signature.");
+            return Unauthorized();
+        }
+
+        var payload = JsonSerializer.Deserialize<WhatsAppWebhookPayload>(body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        if (payload is null)
+        {
+            return BadRequest();
+        }
+
         await webhookQueue.QueueAsync(
             new QueuedWhatsAppWebhook(payload, DateTimeOffset.UtcNow),
             cancellationToken);

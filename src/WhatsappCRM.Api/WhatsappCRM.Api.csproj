@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <ProjectReference Include="..\Shared\WhatsappCRM.SharedKernel\WhatsappCRM.SharedKernel.csproj" />
     <ProjectReference Include="..\WhatsappCRM.Infrastructure\WhatsappCRM.Infrastructure.csproj" />
   </ItemGroup>

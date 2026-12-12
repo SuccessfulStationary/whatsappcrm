@@ -53,6 +53,31 @@ public sealed class WhatsAppWebhookVerifier(
         return false;
     }
 
+    public bool TryVerifySignature(string? signature, ReadOnlySpan<byte> requestBody)
+    {
+        var appSecret = options.CurrentValue.MetaAppSecret;
+        if (string.IsNullOrWhiteSpace(appSecret) || string.IsNullOrWhiteSpace(signature) ||
+            !signature.StartsWith("sha256=", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        byte[] supplied;
+        try
+        {
+            supplied = Convert.FromHexString(signature[7..]);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
+        var secret = Encoding.UTF8.GetBytes(appSecret);
+        var expected = HMACSHA256.HashData(secret, requestBody);
+        return supplied.Length == expected.Length &&
+               CryptographicOperations.FixedTimeEquals(expected, supplied);
+    }
+
     private static bool TokensMatch(string expected, string provided)
     {
         var expectedBytes = Encoding.UTF8.GetBytes(expected.Trim());

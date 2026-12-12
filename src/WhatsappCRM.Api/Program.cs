@@ -1,8 +1,14 @@
 using Azure.Extensions.AspNetCore.Configuration.Secrets;
 using Azure.Identity;
 using Hangfire;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
+using WhatsappCRM.Api.Authentication;
 using WhatsappCRM.Api.Admin;
 using WhatsappCRM.Api.Hubs;
 using WhatsappCRM.Api.Tenancy;
@@ -22,7 +28,54 @@ var corsAllowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins")
 builder.Services.AddCors(options => options.AddPolicy("Spa", policy => policy
     .WithOrigins(corsAllowedOrigins)
     .WithMethods("GET", "POST", "PUT")
-    .WithHeaders("Content-Type", "X-Tenant-Id")));
+    .WithHeaders("Content-Type", "Authorization", "X-Tenant-Id")));
+var jwtConfiguration = builder.Configuration.GetSection("Authentication:Jwt");
+var jwtSigningKey = jwtConfiguration["SigningKey"];
+if (string.IsNullOrWhiteSpace(jwtSigningKey) || Encoding.UTF8.GetByteCount(jwtSigningKey) < 32 ||
+    string.IsNullOrWhiteSpace(jwtConfiguration["Issuer"]) || string.IsNullOrWhiteSpace(jwtConfiguration["Audience"]))
+{
+    throw new InvalidOperationException("Authentication JWT settings require an issuer, audience, and a signing key of at least 32 bytes in Key Vault or application settings.");
+}
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtConfiguration["Issuer"],
+            ValidateAudience = true,
+            ValidAudience = jwtConfiguration["Audience"],
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSigningKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(accessToken) && context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
+    });
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context => context.User.FindFirst("pwd_change_required")?.Value != "true")
+        .Build();
+    options.AddPolicy("PasswordChangeOnly", policy => policy
+        .RequireAuthenticatedUser()
+        .RequireClaim("pwd_change_required", "true"));
+});
+builder.Services.AddScoped<IPasswordHasher<WhatsappCRM.Modules.Authentication.AuthUser>, PasswordHasher<WhatsappCRM.Modules.Authentication.AuthUser>>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -56,10 +109,14 @@ var app = builder.Build();
 await using (var migrationScope = app.Services.CreateAsyncScope())
 {
     var dbContext = migrationScope.ServiceProvider.GetRequiredService<WhatsappCrmDbContext>();
-    await dbContext.Database.MigrateAsync("20261212101925_AddCampaignTemplateAndAutoReply");
+    await dbContext.Database.MigrateAsync();
 }
 
+await AuthUserSeeder.SeedBootstrapUserAsync(app.Services, app.Configuration, app.Logger);
+
 app.UseCors("Spa");
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseSwagger();
 app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v1/swagger.json", "WhatsappCRM API v1"));
 
@@ -68,9 +125,9 @@ app.MapGet("/", () => Results.Ok(new
     service = "WhatsappCRM",
     architecture = "modular-monolith",
     modules = new[] { "tenancy", "broadcasting" }
-}));
+})).AllowAnonymous();
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 
 app.MapGet("/tenants/current", (ITenantContext tenantContext) =>
     tenantContext.TenantId == Guid.Empty

@@ -4,6 +4,7 @@ using WhatsappCRM.Modules.Broadcasting.Campaigns;
 using WhatsappCRM.Modules.Broadcasting.Contacts;
 using WhatsappCRM.Modules.Broadcasting.InboundMessages;
 using WhatsappCRM.Modules.Broadcasting.Templates;
+using WhatsappCRM.Modules.Authentication;
 using WhatsappCRM.Modules.Tenants;
 using WhatsappCRM.SharedKernel.Tenancy;
 
@@ -23,6 +24,8 @@ public sealed class WhatsappCrmDbContext : DbContext
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
+    public DbSet<AuthUser> AuthUsers => Set<AuthUser>();
+
     public DbSet<Contact> Contacts => Set<Contact>();
 
     public DbSet<MessageTemplate> MessageTemplates => Set<MessageTemplate>();
@@ -40,6 +43,7 @@ public sealed class WhatsappCrmDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfiguration(new TenantConfiguration());
+        modelBuilder.ApplyConfiguration(new AuthUserConfiguration());
         modelBuilder.ApplyConfiguration(new ContactConfiguration());
         modelBuilder.ApplyConfiguration(new MessageTemplateConfiguration());
         modelBuilder.ApplyConfiguration(new TenantAutoReplySettingsConfiguration());
