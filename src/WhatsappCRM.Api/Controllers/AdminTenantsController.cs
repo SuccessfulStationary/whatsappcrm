@@ -166,6 +166,13 @@ public sealed class AdminTenantsController(
             Results = results
         });
     }
+    [HttpPost]
+    public async Task<IActionResult> TestEndpoint(
+        [FromBody] CreateAdminTenantRequest request,
+        CancellationToken cancellationToken)
+    {
+        return null;
+    }
 }
 
 public sealed record AdminTenantListItem(
