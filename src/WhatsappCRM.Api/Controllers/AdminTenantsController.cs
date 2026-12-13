@@ -65,6 +65,13 @@ public sealed class AdminTenantsController(
             return BadRequest(new { error = exception.Message });
         }
     }
+    [HttpPost]
+    public async Task<IActionResult> TestEndpoint(
+        [FromBody] CreateAdminTenantRequest request,
+        CancellationToken cancellationToken)
+    {
+        return null;
+    }
 }
 
 public sealed record AdminTenantListItem(
