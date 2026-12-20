@@ -17,6 +17,10 @@ internal sealed class CampaignRecipientConfiguration : IEntityTypeConfiguration<
         builder.Property(recipient => recipient.MetaMessageId)
             .HasMaxLength(128);
 
+        builder.Property(recipient => recipient.ErrorCode).HasMaxLength(64);
+        builder.Property(recipient => recipient.ErrorTitle).HasMaxLength(512);
+        builder.Property(recipient => recipient.ErrorDetails).HasMaxLength(2048);
+
         builder.Property(recipient => recipient.Status)
             .HasConversion<string>()
             .HasMaxLength(32)

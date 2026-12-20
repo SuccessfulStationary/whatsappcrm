@@ -290,6 +290,11 @@ public sealed class BroadcastCampaignService(
                 recipient.MetaMessageId = result.MessageId;
                 recipient.Status = CampaignRecipientStatus.Sent;
                 recipient.SentAt = DateTimeOffset.UtcNow;
+                recipient.FailedAt = null;
+                recipient.LastStatusEventAt = null;
+                recipient.ErrorCode = null;
+                recipient.ErrorTitle = null;
+                recipient.ErrorDetails = null;
 
                 logger.LogInformation(
                     "Campaign recipient {CampaignRecipientId} accepted by Meta with message ID {MetaMessageId}.",
@@ -301,6 +306,9 @@ public sealed class BroadcastCampaignService(
 
             recipient.Status = CampaignRecipientStatus.Failed;
             recipient.FailedAt = DateTimeOffset.UtcNow;
+            recipient.ErrorCode = Limit(result.ErrorCode, 64);
+            recipient.ErrorTitle = null;
+            recipient.ErrorDetails = Limit(result.ErrorMessage, 2048);
 
             logger.LogWarning(
                 "Campaign recipient {CampaignRecipientId} failed with status {StatusCode}, error code {ErrorCode}, trace {FbTraceId}.",
@@ -313,6 +321,9 @@ public sealed class BroadcastCampaignService(
         {
             recipient.Status = CampaignRecipientStatus.Failed;
             recipient.FailedAt = DateTimeOffset.UtcNow;
+            recipient.ErrorCode = null;
+            recipient.ErrorTitle = null;
+            recipient.ErrorDetails = "The application could not send this message. Check the API logs.";
 
             logger.LogError(
                 exception,
@@ -341,5 +352,8 @@ public sealed class BroadcastCampaignService(
     private static bool IsSentOrAccepted(CampaignRecipient recipient) =>
         recipient.Status is (CampaignRecipientStatus.Sent or CampaignRecipientStatus.Delivered or CampaignRecipientStatus.Read) &&
         !string.IsNullOrWhiteSpace(recipient.MetaMessageId);
+
+    private static string? Limit(string? value, int length) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Length <= length ? value : value[..length];
 
 }

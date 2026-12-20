@@ -97,7 +97,7 @@ public sealed class WhatsAppWebhookProcessor(
             }
 
             var eventAt = ParseMetaTimestamp(statusEvent.Timestamp, webhookReceivedAt);
-            if (!ApplyRecipientStatus(recipient, statusEvent.Status, eventAt))
+            if (!ApplyRecipientStatus(recipient, statusEvent, eventAt))
             {
                 logger.LogWarning(
                     "Skipping unsupported or unchanged WhatsApp status {Status} for CampaignRecipient {CampaignRecipientId}.",
@@ -304,14 +304,30 @@ public sealed class WhatsAppWebhookProcessor(
 
     private static bool ApplyRecipientStatus(
         CampaignRecipient recipient,
-        string? status,
+        WhatsAppWebhookStatus statusEvent,
         DateTimeOffset eventAt)
     {
+        var status = statusEvent.Status?.Trim().ToLowerInvariant();
+        var incoming = status switch
+        {
+            "sent" => CampaignRecipientStatus.Sent,
+            "delivered" => CampaignRecipientStatus.Delivered,
+            "read" => CampaignRecipientStatus.Read,
+            "failed" => CampaignRecipientStatus.Failed,
+            _ => (CampaignRecipientStatus?)null
+        };
+        if (incoming is null || (recipient.LastStatusEventAt is { } last && eventAt < last) ||
+            (recipient.LastStatusEventAt == eventAt && StatusRank(incoming.Value) < StatusRank(recipient.Status)))
+            return false;
+
         var originalStatus = recipient.Status;
         var originalSentAt = recipient.SentAt;
         var originalDeliveredAt = recipient.DeliveredAt;
         var originalReadAt = recipient.ReadAt;
         var originalFailedAt = recipient.FailedAt;
+        var originalErrorCode = recipient.ErrorCode;
+        var originalErrorTitle = recipient.ErrorTitle;
+        var originalErrorDetails = recipient.ErrorDetails;
 
         switch (status?.Trim().ToLowerInvariant())
         {
@@ -333,17 +349,41 @@ public sealed class WhatsAppWebhookProcessor(
             case "failed":
                 recipient.Status = CampaignRecipientStatus.Failed;
                 recipient.FailedAt ??= eventAt;
+                var error = statusEvent.Errors.FirstOrDefault();
+                if (error is not null)
+                {
+                    recipient.ErrorCode = Limit(error.Code?.ToString(), 64) ?? recipient.ErrorCode;
+                    recipient.ErrorTitle = Limit(error.Title, 512) ?? recipient.ErrorTitle;
+                    var details = error.ErrorData is not null && error.ErrorData.TryGetValue("details", out var detail)
+                        ? detail.ValueKind == JsonValueKind.String ? detail.GetString() : detail.ToString()
+                        : null;
+                    recipient.ErrorDetails = Limit(details ?? error.Message, 2048) ?? recipient.ErrorDetails;
+                }
                 break;
             default:
                 return false;
         }
 
+        recipient.LastStatusEventAt = eventAt;
         return recipient.Status != originalStatus ||
             recipient.SentAt != originalSentAt ||
             recipient.DeliveredAt != originalDeliveredAt ||
             recipient.ReadAt != originalReadAt ||
-            recipient.FailedAt != originalFailedAt;
+            recipient.FailedAt != originalFailedAt ||
+            recipient.ErrorCode != originalErrorCode || recipient.ErrorTitle != originalErrorTitle || recipient.ErrorDetails != originalErrorDetails;
     }
+
+    private static int StatusRank(CampaignRecipientStatus status) => status switch
+    {
+        CampaignRecipientStatus.Read => 4,
+        CampaignRecipientStatus.Delivered => 3,
+        CampaignRecipientStatus.Failed => 2,
+        CampaignRecipientStatus.Sent => 1,
+        _ => 0
+    };
+
+    private static string? Limit(string? value, int length) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Length <= length ? value : value[..length];
 
     private static DateTimeOffset ParseMetaTimestamp(string? timestamp, DateTimeOffset fallback)
     {

@@ -36,9 +36,29 @@ public sealed class TenantCampaignsController(
         var rows = await dbContext.Campaigns.AsNoTracking()
             .OrderByDescending(c => c.StartedAt ?? c.ScheduledTime)
             .Take(50)
-            .Select(c => new { c.Id, Status = c.Status.ToString(), TemplateName = c.TemplateNameSnapshot, c.TargetRecipientCount, c.SentCount, c.FailedCount, c.StartedAt, c.CompletedAt, c.FailureReason })
+            .Select(c => new { c.Id, Status = c.Status.ToString(), TemplateName = c.TemplateNameSnapshot, c.TargetRecipientCount, c.SentCount, c.FailedCount, c.StartedAt, c.CompletedAt, c.FailureReason,
+                AcceptedCount = dbContext.CampaignRecipients.Count(r => r.CampaignId == c.Id && r.MetaMessageId != null),
+                DeliveredCount = dbContext.CampaignRecipients.Count(r => r.CampaignId == c.Id && (r.Status == CampaignRecipientStatus.Delivered || r.Status == CampaignRecipientStatus.Read)),
+                ReadCount = dbContext.CampaignRecipients.Count(r => r.CampaignId == c.Id && r.Status == CampaignRecipientStatus.Read),
+                DeliveryFailedCount = dbContext.CampaignRecipients.Count(r => r.CampaignId == c.Id && r.Status == CampaignRecipientStatus.Failed) })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         return Ok(rows);
+    }
+
+    [HttpGet("{id:guid}/recipients")]
+    public async Task<IActionResult> Recipients(Guid tenantId, Guid id, [FromQuery] int skip = 0, [FromQuery] int take = 100, CancellationToken cancellationToken = default)
+    {
+        tenantContext.SetTenantId(tenantId);
+        if (!await dbContext.Campaigns.AsNoTracking().AnyAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false))
+            return NotFound(new { error = "Campaign not found." });
+        skip = Math.Max(0, skip);
+        take = Math.Clamp(take, 1, 100);
+        var query = dbContext.CampaignRecipients.AsNoTracking().Where(r => r.CampaignId == id);
+        var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+        var items = await query.OrderBy(r => r.Contact.Phone).ThenBy(r => r.Id).Skip(skip).Take(take)
+            .Select(r => new { r.Id, Phone = r.Contact.Phone, Status = r.Status.ToString(), r.SentAt, r.DeliveredAt, r.ReadAt, r.FailedAt, r.ErrorCode, r.ErrorTitle, r.ErrorDetails })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return Ok(new { total, skip, take, items });
     }
 
     [HttpGet("preview")]

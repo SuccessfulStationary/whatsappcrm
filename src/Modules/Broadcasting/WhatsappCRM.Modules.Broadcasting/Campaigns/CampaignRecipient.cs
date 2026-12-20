@@ -28,4 +28,12 @@ public sealed class CampaignRecipient : ITenantScoped
     public DateTimeOffset? ReadAt { get; set; }
 
     public DateTimeOffset? FailedAt { get; set; }
+
+    public DateTimeOffset? LastStatusEventAt { get; set; }
+
+    public string? ErrorCode { get; set; }
+
+    public string? ErrorTitle { get; set; }
+
+    public string? ErrorDetails { get; set; }
 }
