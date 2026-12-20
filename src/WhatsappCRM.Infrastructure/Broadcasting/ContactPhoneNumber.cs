@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace WhatsappCRM.Infrastructure.Broadcasting;
 
-internal static partial class ContactPhoneNumber
+public static partial class ContactPhoneNumber
 {
     public static string Normalize(string phone)
     {
