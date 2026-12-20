@@ -39,7 +39,7 @@ public sealed class TenantContactImportController(
 
     [HttpPost]
     [RequestSizeLimit(MaxFileBytes + 65536)]
-    public async Task<IActionResult> Import(Guid tenantId, [FromForm] IFormFile? file, [FromForm] bool consentConfirmed, CancellationToken cancellationToken)
+    public async Task<IActionResult> Import(Guid tenantId, IFormFile? file, [FromForm] bool consentConfirmed, CancellationToken cancellationToken)
     {
         if (!consentConfirmed) return BadRequest(new { error = "Confirm that all listed contacts agreed to WhatsApp marketing messages." });
         if (tenantId == Guid.Empty) return BadRequest(new { error = "A valid workspace is required." });
