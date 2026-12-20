@@ -10,7 +10,8 @@ public sealed class WhatsAppApiClient(
     HttpClient httpClient,
     IWhatsAppTenantConfigResolver tenantConfigResolver,
     IContactMessagingEligibilityService contactMessagingEligibilityService,
-    IOptionsMonitor<WhatsAppOptions> options) : IWhatsAppApiClient
+    IOptionsMonitor<WhatsAppOptions> options,
+    IHttpClientFactory clientFactory) : IWhatsAppApiClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -76,6 +77,13 @@ public sealed class WhatsAppApiClient(
         TPayload payload,
         CancellationToken cancellationToken = default)
         where TPayload : notnull
+        => await SendMessageCoreAsync(tenantConfig, payload, httpClient, cancellationToken).ConfigureAwait(false);
+
+    public async Task<HttpResponseMessage> SendMessageOnceAsync<TPayload>(WhatsAppTenantConfig tenantConfig, TPayload payload, CancellationToken cancellationToken = default)
+        where TPayload : notnull
+        => await SendMessageCoreAsync(tenantConfig, payload, clientFactory.CreateClient("WhatsAppNoRetry"), cancellationToken).ConfigureAwait(false);
+
+    private async Task<HttpResponseMessage> SendMessageCoreAsync<TPayload>(WhatsAppTenantConfig tenantConfig, TPayload payload, HttpClient client, CancellationToken cancellationToken) where TPayload : notnull
     {
         ArgumentNullException.ThrowIfNull(payload);
         ArgumentNullException.ThrowIfNull(tenantConfig);
@@ -88,7 +96,7 @@ public sealed class WhatsAppApiClient(
             $"{tenantConfig.PhoneNumberId}/messages");
         request.Content = JsonContent.Create(payload);
 
-        return await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        return await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task EnsurePayloadRecipientCanReceiveMessageAsync<TPayload>(

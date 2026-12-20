@@ -83,9 +83,11 @@ public sealed class WhatsAppWebhookProcessor(
                 continue;
             }
 
-            var recipient = await dbContext.CampaignRecipients
-                .SingleOrDefaultAsync(recipient => recipient.MetaMessageId == metaMessageId, cancellationToken)
-                .ConfigureAwait(false);
+            var attempt = await dbContext.CampaignDeliveryAttempts
+                .SingleOrDefaultAsync(a => a.MetaMessageId == metaMessageId, cancellationToken).ConfigureAwait(false);
+            var recipient = attempt is null
+                ? await dbContext.CampaignRecipients.SingleOrDefaultAsync(r => r.MetaMessageId == metaMessageId, cancellationToken).ConfigureAwait(false)
+                : await dbContext.CampaignRecipients.SingleOrDefaultAsync(r => r.Id == attempt.CampaignRecipientId, cancellationToken).ConfigureAwait(false);
 
             if (recipient is null)
             {
@@ -97,6 +99,28 @@ public sealed class WhatsAppWebhookProcessor(
             }
 
             var eventAt = ParseMetaTimestamp(statusEvent.Timestamp, webhookReceivedAt);
+            // A retry response may be saved just before its recipient pointer is updated.
+            // Treat that message as current so an early webhook is not lost.
+            if (attempt is not null && recipient.MetaMessageId != metaMessageId && attempt.AttemptNumber == recipient.RetryCount && recipient.RetryState == "Sending")
+            {
+                recipient.MetaMessageId = metaMessageId;
+                recipient.LastStatusEventAt = null;
+            }
+            if (attempt is not null && recipient.MetaMessageId != metaMessageId)
+            {
+                UpdateAttempt(attempt, statusEvent, eventAt);
+                if (statusEvent.Status?.Equals("delivered", StringComparison.OrdinalIgnoreCase) == true || statusEvent.Status?.Equals("read", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    recipient.DeliveredAt ??= eventAt;
+                    if (statusEvent.Status.Equals("read", StringComparison.OrdinalIgnoreCase)) { recipient.ReadAt ??= eventAt; recipient.Status = CampaignRecipientStatus.Read; }
+                    else if (recipient.Status != CampaignRecipientStatus.Read) recipient.Status = CampaignRecipientStatus.Delivered;
+                    recipient.RetryState = "Delivered"; recipient.NextRetryAt = null; recipient.RetryStopReason = null;
+                }
+                continue;
+            }
+            if (attempt is not null) UpdateAttempt(attempt, statusEvent, eventAt);
+            if (recipient.DeliveredAt is not null && statusEvent.Status?.Equals("failed", StringComparison.OrdinalIgnoreCase) == true)
+                continue;
             if (!ApplyRecipientStatus(recipient, statusEvent, eventAt))
             {
                 logger.LogWarning(
@@ -105,6 +129,13 @@ public sealed class WhatsAppWebhookProcessor(
                     recipient.Id);
                 continue;
             }
+
+            if (recipient.Status == CampaignRecipientStatus.Failed && recipient.RetryState != "Scheduled")
+                CampaignRetryPolicy.RecordFailure(recipient, DateTimeOffset.UtcNow);
+            else if (recipient.Status is CampaignRecipientStatus.Delivered or CampaignRecipientStatus.Read)
+            { recipient.RetryState = "Delivered"; recipient.NextRetryAt = null; recipient.RetryStopReason = null; }
+            else if (recipient.Status == CampaignRecipientStatus.Sent && recipient.RetryCount > 0)
+            { recipient.RetryState = "WaitingForDelivery"; recipient.NextRetryAt = null; }
 
             statusChanges.Add(new RecipientStatusChange(
                 tenantId,
@@ -381,6 +412,23 @@ public sealed class WhatsAppWebhookProcessor(
         CampaignRecipientStatus.Sent => 1,
         _ => 0
     };
+
+    private static void UpdateAttempt(CampaignDeliveryAttempt attempt, WhatsAppWebhookStatus statusEvent, DateTimeOffset eventAt)
+    {
+        if (attempt.UpdatedAt is { } last && eventAt < last.AddSeconds(-1) && attempt.Status is "Delivered" or "Read" or "Failed") return;
+        var status = statusEvent.Status?.Trim().ToLowerInvariant();
+        if (status is not ("sent" or "delivered" or "read" or "failed")) return;
+        attempt.Status = status switch { "sent" => "Sent", "delivered" => "Delivered", "read" => "Read", _ => "Failed" };
+        attempt.UpdatedAt = eventAt;
+        var error = statusEvent.Errors.FirstOrDefault();
+        if (status == "failed" && error is not null)
+        {
+            attempt.ErrorCode = Limit(error.Code?.ToString(), 64) ?? attempt.ErrorCode;
+            attempt.ErrorTitle = Limit(error.Title, 512) ?? attempt.ErrorTitle;
+            var detail = error.ErrorData is not null && error.ErrorData.TryGetValue("details", out var raw) ? raw.ToString() : null;
+            attempt.ErrorDetails = Limit(detail ?? error.Message, 2048) ?? attempt.ErrorDetails;
+        }
+    }
 
     private static string? Limit(string? value, int length) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Length <= length ? value : value[..length];

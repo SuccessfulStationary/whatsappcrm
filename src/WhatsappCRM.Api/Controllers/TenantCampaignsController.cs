@@ -56,7 +56,7 @@ public sealed class TenantCampaignsController(
         var query = dbContext.CampaignRecipients.AsNoTracking().Where(r => r.CampaignId == id);
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
         var items = await query.OrderBy(r => r.Contact.Phone).ThenBy(r => r.Id).Skip(skip).Take(take)
-            .Select(r => new { r.Id, Phone = r.Contact.Phone, Status = r.Status.ToString(), r.SentAt, r.DeliveredAt, r.ReadAt, r.FailedAt, r.ErrorCode, r.ErrorTitle, r.ErrorDetails })
+            .Select(r => new { r.Id, Phone = r.Contact.Phone, Status = r.Status.ToString(), r.SentAt, r.DeliveredAt, r.ReadAt, r.FailedAt, r.ErrorCode, r.ErrorTitle, r.ErrorDetails, r.AutoRetryEnabled, r.RetryCount, r.RetryState, r.NextRetryAt, r.RetryStopReason })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         return Ok(new { total, skip, take, items });
     }

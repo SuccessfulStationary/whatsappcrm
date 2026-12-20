@@ -157,6 +157,8 @@ if (app.Environment.IsDevelopment())
 }
 
 RegisterPhoneNumberHealthPolling(app);
+app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<CampaignRetryWorker>(
+    CampaignRetryWorker.RecurringJobId, worker => worker.RunDueAsync(), Cron.Minutely());
 
 app.MapControllers();
 app.MapHub<CampaignStatusHub>("/hubs/tenants/{tenantId:guid}/campaign-status");

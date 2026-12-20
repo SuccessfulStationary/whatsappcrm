@@ -47,6 +47,8 @@ public static class WhatsAppServiceCollectionExtensions
         services.AddScoped<IWhatsAppWebhookProcessor, WhatsAppWebhookProcessor>();
         services.AddHostedService<WhatsAppWebhookBackgroundService>();
 
+        services.AddHttpClient("WhatsAppNoRetry");
+
         services.AddHttpClient<IWhatsAppApiClient, WhatsAppApiClient>((serviceProvider, httpClient) =>
         {
             var options = serviceProvider.GetRequiredService<IOptionsMonitor<WhatsAppOptions>>().CurrentValue;

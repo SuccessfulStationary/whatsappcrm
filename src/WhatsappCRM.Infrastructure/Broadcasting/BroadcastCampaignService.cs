@@ -216,7 +216,8 @@ public sealed class BroadcastCampaignService(
                 Campaign = campaign,
                 ContactId = contact.Id,
                 Contact = contact,
-                Status = CampaignRecipientStatus.Pending
+                Status = CampaignRecipientStatus.Pending,
+                AutoRetryEnabled = true
             };
 
             dbContext.CampaignRecipients.Add(recipient);
@@ -240,7 +241,7 @@ public sealed class BroadcastCampaignService(
         IReadOnlyCollection<CampaignRecipient> recipients)
     {
         var sendableRecipients = recipients
-            .Where(recipient => !IsSentOrAccepted(recipient))
+            .Where(recipient => !IsSentOrAccepted(recipient) && (!recipient.AutoRetryEnabled || recipient.RetryState == "None"))
             .ToList();
         var batchSize = options.CurrentValue.GetBatchSize();
         var delayBetweenBatches = options.CurrentValue.GetDelayBetweenBatches(messagingTier);
@@ -275,6 +276,27 @@ public sealed class BroadcastCampaignService(
 
     private async Task SendToRecipientAsync(Campaign campaign, CampaignRecipient recipient)
     {
+        CampaignDeliveryAttempt? attempt = null;
+        if (recipient.AutoRetryEnabled)
+        {
+            attempt = await dbContext.CampaignDeliveryAttempts.SingleOrDefaultAsync(a => a.CampaignRecipientId == recipient.Id && a.AttemptNumber == 0).ConfigureAwait(false);
+            if (attempt is not null && attempt.Status == "Sending")
+            {
+                recipient.Status = CampaignRecipientStatus.Failed;
+                recipient.RetryState = "Uncertain";
+                recipient.RetryStopReason = "The initial send was interrupted. Review its outcome before sending again.";
+                recipient.ErrorDetails = recipient.RetryStopReason;
+                attempt.Status = "Uncertain";
+                attempt.UpdatedAt = DateTimeOffset.UtcNow;
+                return;
+            }
+            if (attempt is null)
+            {
+                attempt = new CampaignDeliveryAttempt { Id = Guid.NewGuid(), TenantId = campaign.TenantId, CampaignRecipientId = recipient.Id, AttemptNumber = 0, StartedAt = DateTimeOffset.UtcNow };
+                dbContext.CampaignDeliveryAttempts.Add(attempt);
+                await dbContext.SaveChangesAsync().ConfigureAwait(false);
+            }
+        }
         try
         {
             var result = await whatsAppSenderService.SendTemplateMessageAsync(
@@ -295,6 +317,7 @@ public sealed class BroadcastCampaignService(
                 recipient.ErrorCode = null;
                 recipient.ErrorTitle = null;
                 recipient.ErrorDetails = null;
+                if (attempt is not null) { attempt.Status = "Accepted"; attempt.MetaMessageId = result.MessageId; attempt.UpdatedAt = DateTimeOffset.UtcNow; }
 
                 logger.LogInformation(
                     "Campaign recipient {CampaignRecipientId} accepted by Meta with message ID {MetaMessageId}.",
@@ -309,6 +332,8 @@ public sealed class BroadcastCampaignService(
             recipient.ErrorCode = Limit(result.ErrorCode, 64);
             recipient.ErrorTitle = null;
             recipient.ErrorDetails = Limit(result.ErrorMessage, 2048);
+            CampaignRetryPolicy.RecordFailure(recipient, DateTimeOffset.UtcNow);
+            if (attempt is not null) { attempt.Status = "Failed"; attempt.ErrorCode = recipient.ErrorCode; attempt.ErrorDetails = recipient.ErrorDetails; attempt.UpdatedAt = DateTimeOffset.UtcNow; }
 
             logger.LogWarning(
                 "Campaign recipient {CampaignRecipientId} failed with status {StatusCode}, error code {ErrorCode}, trace {FbTraceId}.",
@@ -324,6 +349,8 @@ public sealed class BroadcastCampaignService(
             recipient.ErrorCode = null;
             recipient.ErrorTitle = null;
             recipient.ErrorDetails = "The application could not send this message. Check the API logs.";
+            if (recipient.AutoRetryEnabled) { recipient.RetryState = "Uncertain"; recipient.NextRetryAt = null; recipient.RetryStopReason = "The send outcome is unknown. Review before sending again."; }
+            if (attempt is not null) { attempt.Status = "Uncertain"; attempt.ErrorDetails = recipient.ErrorDetails; attempt.UpdatedAt = DateTimeOffset.UtcNow; }
 
             logger.LogError(
                 exception,

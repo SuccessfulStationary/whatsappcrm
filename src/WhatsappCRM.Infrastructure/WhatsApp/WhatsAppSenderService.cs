@@ -26,6 +26,12 @@ public sealed class WhatsAppSenderService(
         string languageCode,
         List<TemplateComponent> components,
         CancellationToken cancellationToken)
+        => await SendTemplateCoreAsync(tenantId, toPhone, templateName, languageCode, components, false, cancellationToken).ConfigureAwait(false);
+
+    public async Task<SendTemplateMessageResult> SendTemplateMessageOnceAsync(Guid tenantId, string toPhone, string templateName, string languageCode, List<TemplateComponent> components, CancellationToken cancellationToken = default)
+        => await SendTemplateCoreAsync(tenantId, toPhone, templateName, languageCode, components, true, cancellationToken).ConfigureAwait(false);
+
+    private async Task<SendTemplateMessageResult> SendTemplateCoreAsync(Guid tenantId, string toPhone, string templateName, string languageCode, List<TemplateComponent> components, bool sendOnce, CancellationToken cancellationToken)
     {
         ValidateInputs(tenantId, toPhone, templateName, languageCode, components);
 
@@ -49,9 +55,9 @@ public sealed class WhatsAppSenderService(
             MaskPhone(normalizedPhone),
             components.Count);
 
-        using var response = await whatsAppApiClient
-            .SendMessageAsync(tenantConfig, payload, cancellationToken)
-            .ConfigureAwait(false);
+        using var response = await (sendOnce
+            ? whatsAppApiClient.SendMessageOnceAsync(tenantConfig, payload, cancellationToken)
+            : whatsAppApiClient.SendMessageAsync(tenantConfig, payload, cancellationToken)).ConfigureAwait(false);
 
         var responseBody = await response.Content
             .ReadAsStringAsync(cancellationToken)

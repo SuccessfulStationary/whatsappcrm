@@ -143,11 +143,68 @@ namespace WhatsappCRM.Infrastructure.Migrations
                     b.ToTable("Campaigns", "broadcasting");
                 });
 
+            modelBuilder.Entity("WhatsappCRM.Modules.Broadcasting.Campaigns.CampaignDeliveryAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("CampaignRecipientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ErrorDetails")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("ErrorTitle")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("MetaMessageId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignRecipientId");
+
+                    b.HasIndex("TenantId", "MetaMessageId");
+
+                    b.HasIndex("TenantId", "CampaignRecipientId", "AttemptNumber")
+                        .IsUnique();
+
+                    b.ToTable("CampaignDeliveryAttempts", "broadcasting");
+                });
+
             modelBuilder.Entity("WhatsappCRM.Modules.Broadcasting.Campaigns.CampaignRecipient", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("AutoRetryEnabled")
+                        .HasColumnType("bit");
 
                     b.Property<Guid>("CampaignId")
                         .HasColumnType("uniqueidentifier");
@@ -180,8 +237,26 @@ namespace WhatsappCRM.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<DateTimeOffset?>("NextRetryAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("ReadAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("RetryClaimedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("RetryCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RetryState")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("RetryStopReason")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
 
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("datetimeoffset");
@@ -195,6 +270,8 @@ namespace WhatsappCRM.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RetryState", "NextRetryAt");
 
                     b.HasIndex("TenantId", "ContactId");
 
@@ -494,6 +571,15 @@ namespace WhatsappCRM.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("MessageTemplate");
+                });
+
+            modelBuilder.Entity("WhatsappCRM.Modules.Broadcasting.Campaigns.CampaignDeliveryAttempt", b =>
+                {
+                    b.HasOne("WhatsappCRM.Modules.Broadcasting.Campaigns.CampaignRecipient", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignRecipientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("WhatsappCRM.Modules.Broadcasting.Campaigns.CampaignRecipient", b =>

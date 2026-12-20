@@ -36,6 +36,8 @@ public sealed class WhatsappCrmDbContext : DbContext
 
     public DbSet<CampaignRecipient> CampaignRecipients => Set<CampaignRecipient>();
 
+    public DbSet<CampaignDeliveryAttempt> CampaignDeliveryAttempts => Set<CampaignDeliveryAttempt>();
+
     public DbSet<InboundMessage> InboundMessages => Set<InboundMessage>();
 
     public DbSet<OutboundInboxMessage> OutboundInboxMessages => Set<OutboundInboxMessage>();
@@ -49,6 +51,7 @@ public sealed class WhatsappCrmDbContext : DbContext
         modelBuilder.ApplyConfiguration(new TenantAutoReplySettingsConfiguration());
         modelBuilder.ApplyConfiguration(new CampaignConfiguration());
         modelBuilder.ApplyConfiguration(new CampaignRecipientConfiguration());
+        modelBuilder.ApplyConfiguration(new CampaignDeliveryAttemptConfiguration());
         modelBuilder.ApplyConfiguration(new InboundMessageConfiguration());
         modelBuilder.ApplyConfiguration(new OutboundInboxMessageConfiguration());
 
@@ -57,6 +60,7 @@ public sealed class WhatsappCrmDbContext : DbContext
         modelBuilder.Entity<TenantAutoReplySettings>().HasQueryFilter(settings => settings.TenantId == CurrentTenantId);
         modelBuilder.Entity<Campaign>().HasQueryFilter(campaign => campaign.TenantId == CurrentTenantId);
         modelBuilder.Entity<CampaignRecipient>().HasQueryFilter(recipient => recipient.TenantId == CurrentTenantId);
+        modelBuilder.Entity<CampaignDeliveryAttempt>().HasQueryFilter(attempt => attempt.TenantId == CurrentTenantId);
         modelBuilder.Entity<InboundMessage>().HasQueryFilter(message => message.TenantId == CurrentTenantId);
         modelBuilder.Entity<OutboundInboxMessage>().HasQueryFilter(message => message.TenantId == CurrentTenantId);
     }

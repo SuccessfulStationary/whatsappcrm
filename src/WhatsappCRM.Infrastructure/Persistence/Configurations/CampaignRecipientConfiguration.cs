@@ -20,6 +20,9 @@ internal sealed class CampaignRecipientConfiguration : IEntityTypeConfiguration<
         builder.Property(recipient => recipient.ErrorCode).HasMaxLength(64);
         builder.Property(recipient => recipient.ErrorTitle).HasMaxLength(512);
         builder.Property(recipient => recipient.ErrorDetails).HasMaxLength(2048);
+        builder.Property(recipient => recipient.RetryState).HasMaxLength(32).IsRequired();
+        builder.Property(recipient => recipient.RetryStopReason).HasMaxLength(512);
+        builder.HasIndex(recipient => new { recipient.RetryState, recipient.NextRetryAt });
 
         builder.Property(recipient => recipient.Status)
             .HasConversion<string>()

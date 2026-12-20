@@ -19,6 +19,8 @@ public interface IWhatsAppApiClient
         CancellationToken cancellationToken = default)
         where TPayload : notnull;
 
+    Task<HttpResponseMessage> SendMessageOnceAsync<TPayload>(WhatsAppTenantConfig tenantConfig, TPayload payload, CancellationToken cancellationToken = default) where TPayload : notnull;
+
     Task<HttpResponseMessage> GetMessageAsync(
         string metaMessageId,
         CancellationToken cancellationToken = default);

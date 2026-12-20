@@ -36,4 +36,11 @@ public sealed class CampaignRecipient : ITenantScoped
     public string? ErrorTitle { get; set; }
 
     public string? ErrorDetails { get; set; }
+
+    public bool AutoRetryEnabled { get; set; }
+    public int RetryCount { get; set; }
+    public string RetryState { get; set; } = "None";
+    public DateTimeOffset? NextRetryAt { get; set; }
+    public DateTimeOffset? RetryClaimedAt { get; set; }
+    public string? RetryStopReason { get; set; }
 }
